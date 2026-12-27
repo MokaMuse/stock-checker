@@ -78,6 +78,26 @@ def find_reports(codes):
     return found
 
 
+def find_older_report(code, around):
+    """around（date）の前後60日から、その銘柄の有価証券報告書を探す。
+
+    営業利益は日本基準の経営指標の推移に項目がなく、財務諸表本表の
+    当期・前期分しか取れない。古い期の営業利益は、その年の報告書を
+    読まないと埋まらないため、提出日の1年・2年・3年前を探す。
+    """
+    for delta in range(-60, 61):
+        d = around + timedelta(days=delta)
+        try:
+            data = get_json(f"/documents.json?date={d.isoformat()}&type=2")
+        except Exception:
+            continue
+        for doc in data.get("results", []):
+            sec = (doc.get("secCode") or "")[:4]
+            if sec == code and doc.get("docTypeCode") == "120":
+                return doc
+    return None
+
+
 def parse_csv_zip(raw):
     """EDINETのCSV zipから主要科目の5期分の値を抜く。単位は円→百万円。
 
@@ -151,6 +171,42 @@ def main():
         for field, periods in values.items():
             for idx, num in periods.items():
                 fin[idx][field] = num
+        # 既存データで埋まっている項目は、今回取れなくても消さない
+        old_fin = (companies.get(code) or {}).get("fin") or []
+        for idx in range(min(5, len(old_fin))):
+            for field, num in (old_fin[idx] or {}).items():
+                fin[idx].setdefault(field, num)
+        # 営業利益の古い期が欠けていれば、過去の報告書から補う。
+        # 1年前の報告書の当期=2期前・前期=3期前、2年前は3期前・4期前、
+        # 3年前は4期前・5期前に対応する。
+        if any("op" not in fin[idx] for idx in range(3)):
+            try:
+                submitted = date.fromisoformat((doc.get("submitDateTime") or "")[:10])
+            except ValueError:
+                submitted = None
+            if submitted:
+                for years_back, cur_idx in ((1, 2), (2, 1), (3, 0)):
+                    if "op" in fin[cur_idx] and (cur_idx == 0 or "op" in fin[cur_idx - 1]):
+                        continue
+                    try:
+                        around = submitted.replace(year=submitted.year - years_back)
+                    except ValueError:  # 2月29日など
+                        around = submitted - timedelta(days=365 * years_back)
+                    older = find_older_report(code, around)
+                    if not older:
+                        continue
+                    try:
+                        url = f"{BASE}/documents/{older['docID']}?type=5&Subscription-Key={KEY}"
+                        with urllib.request.urlopen(url, timeout=60) as res:
+                            old_values = parse_csv_zip(res.read())
+                    except Exception as e:
+                        print(f"{code} backfill {years_back}y: {e}", file=sys.stderr)
+                        continue
+                    op = old_values.get("op", {})
+                    if 4 in op:
+                        fin[cur_idx].setdefault("op", op[4])
+                    if 3 in op and cur_idx >= 1:
+                        fin[cur_idx - 1].setdefault("op", op[3])
         entry = companies.get(code, {"code": code, "name": doc.get("filerName", ""),
                                       "sector": "", "fin": fin})
         entry["fin"] = fin
