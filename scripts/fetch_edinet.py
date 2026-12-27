@@ -32,6 +32,7 @@ ELEMENTS = {
               "jpcrp_cor:RevenueIFRSSummaryOfBusinessResults",
               "jpcrp_cor:OperatingRevenuesSummaryOfBusinessResults"],
     "op": ["jppfs_cor:OperatingIncome", "jpcrp_cor:OperatingProfitLossIFRS",
+           "jpcrp_cor:OperatingProfitLossIFRSSummaryOfBusinessResults",
            "jpcrp_cor:OperatingIncomeLossSummaryOfBusinessResults",
            "jpcrp_cor:OperatingIncomeSummaryOfBusinessResults",
            "jpcrp_cor:OperatingProfitLossSummaryOfBusinessResults"],
@@ -78,8 +79,16 @@ def find_reports(codes):
 
 
 def parse_csv_zip(raw):
-    """EDINETのCSV zipから主要科目の当期・前期値を抜く。単位は円→百万円。"""
+    """EDINETのCSV zipから主要科目の5期分の値を抜く。単位は円→百万円。
+
+    財務諸表本表は当期・前期のみ、主要な経営指標等の推移
+    （*SummaryOfBusinessResults）は5期分ある。同じ期に両方ある場合は
+    ELEMENTS の候補順（本表が先）を優先し、ファイルの並び順に左右されない。
+    なお日本基準の経営指標の推移には営業利益の項目がないため、
+    op は当期・前期のみになることがある（経常利益で代用しない）。
+    """
     values = {}
+    priority = {}
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         for name in z.namelist():
             if not name.lower().endswith(".csv"):
@@ -108,7 +117,11 @@ def parse_csv_zip(raw):
                         num = float(val) / 1_000_000
                     except ValueError:
                         continue
-                    values.setdefault(field, {}).setdefault(period, round(num))
+                    rank = candidates.index(eid)
+                    key = (field, period)
+                    if key not in priority or rank < priority[key]:
+                        priority[key] = rank
+                        values.setdefault(field, {})[period] = round(num)
     return values
 
 
