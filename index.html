@@ -48,7 +48,7 @@ footer{max-width:1180px;margin:auto;padding:0 16px 32px;font-size:13px;color:var
 <label>配当予想（円/株・年）<input id="divF" type="number" step="any"></label>
 <label>EPS（円）<input id="eps" type="number" step="any"></label>
 <label>BPS（円）<input id="bps" type="number" step="any"></label>
-<button class="act" id="saveCo">保存</button><button class="sub" id="newCo">新しい会社</button><button class="sub" id="delCo">削除</button>
+<button class="act" id="saveCo">保存</button><button class="sub" id="refreshData">最新データに更新</button><button class="sub" id="newCo">新しい会社</button><button class="sub" id="delCo">削除</button>
 </div>
 <div class="scroll"><table id="finTable"></table></div>
 <p class="note">単位は百万円でも億円でも構いません（5期分でそろえてください）。配当は1株あたり年額（円）です。</p>
@@ -324,6 +324,15 @@ async function loadPublic(){
    $("dataInfo").textContent=`公開株価データ: ${d.updated||""} 更新（${Object.keys(pubPrices).length}銘柄）`}}catch(e){}
  try{const r=await fetch("data/financials.json",{cache:"no-store"});
   if(r.ok){const d=await r.json();pubFin=d.companies||{}}}catch(e){}}
+$("refreshData").onclick=async()=>{
+ const btn=$("refreshData");btn.disabled=true;btn.textContent="更新中…";
+ await loadPublic();
+ const code=$("code").value.trim();
+ if(pubPrices[code])$("price").value=pubPrices[code].price;
+ if(pubFin[code]&&S.companies[cur])Object.assign(S.companies[cur],pubFin[code]);
+ readCo();save();loadCo();runCheck();runCompare();renderHold();
+ btn.disabled=false;btn.textContent="最新データに更新";
+ $("dataInfo").textContent=`最新データを読み直しました（${new Date().toLocaleTimeString("ja-JP")}）`};
 function init(){loadCo();runCheck();runCompare();renderHold();renderNisa();renderTh()}
 init();loadPublic();
 </script>
