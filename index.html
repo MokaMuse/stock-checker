@@ -327,10 +327,12 @@ async function loadPublic(){
 $("refreshData").onclick=async()=>{
  const btn=$("refreshData");btn.disabled=true;btn.textContent="更新中…";
  await loadPublic();
- const code=$("code").value.trim();
- if(pubPrices[code])$("price").value=pubPrices[code].price;
- if(pubFin[code]&&S.companies[cur])Object.assign(S.companies[cur],pubFin[code]);
- readCo();save();loadCo();runCheck();runCompare();renderHold();
+ readCo();
+ const code=$("code").value.trim(),c=S.companies[cur];
+ if(c&&pubFin[code]){const keep={divF:c.divF,eps:c.eps,bps:c.bps};
+  Object.assign(c,JSON.parse(JSON.stringify(pubFin[code])),keep)}
+ if(c&&pubPrices[code])c.price=pubPrices[code].price;
+ save();loadCo();runCheck();runCompare();renderHold();
  btn.disabled=false;btn.textContent="最新データに更新";
  $("dataInfo").textContent=`最新データを読み直しました（${new Date().toLocaleTimeString("ja-JP")}）`};
 function init(){loadCo();runCheck();runCompare();renderHold();renderNisa();renderTh()}
