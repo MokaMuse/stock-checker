@@ -190,7 +190,7 @@ function loadCo(){
  $("price").value=c.price??"";$("divF").value=c.divF??"";$("eps").value=c.eps??"";$("bps").value=c.bps??"";
  let h="<tr><th class='l'>期</th>"+FIELDS.map(f=>`<th>${f[1]}</th>`).join("")+"</tr>";
  for(let i=0;i<5;i++){const r=c.fin[i]||{};
-  h+=`<tr><td class="l">${i+1}期前${i===4?"（直近）":""}</td>`+FIELDS.map(f=>`<td><input data-fin="${i}:${f[0]}" type="number" step="any" value="${r[f[0]]??""}" style="width:110px"></td>`).join("")+"</tr>";}
+  h+=`<tr><td class="l">${i===4?"直近":(5-i)+"期前"}</td>`+FIELDS.map(f=>`<td><input data-fin="${i}:${f[0]}" type="number" step="any" value="${r[f[0]]??""}" style="width:110px"></td>`).join("")+"</tr>";}
  $("finTable").innerHTML=h;renderCoSel();}
 function readCo(){
  const c=S.companies[cur];if(!c)return;
@@ -227,7 +227,7 @@ function runCheck(){
  ITEMS.forEach(it=>{const j=judge(it,m[it.k]);if(j.t==="○")ok++;
   h+=`<tr><td class="l">${it.cat}</td><td class="l">${it.n}</td><td>${fmt(m[it.k],it.k==="ocfY"?0:1)}${m[it.k]!=null?it.unit:""}</td><td class="${j.c}" style="font-size:18px">${j.t}</td><td>${S.th[it.k].g}${it.unit}</td><td>${S.th[it.k].b}${it.unit}</td></tr>`});
  $("judgeTable").innerHTML=h;$("score").textContent=`○は10項目中 ${ok} 個`;
- barChart($("chart1"),["1期前","2期前","3期前","4期前","直近"].slice(5-c.fin.length),
+ barChart($("chart1"),["5期前","4期前","3期前","2期前","直近"].slice(5-c.fin.length),
   [{name:"売上高",color:"#123B5F",data:c.fin.map(r=>r.sales)},
    {name:"営業利益",color:"#0F766E",data:c.fin.map(r=>r.op)}]);}
 $("runCheck").onclick=()=>{runCheck();save()};
