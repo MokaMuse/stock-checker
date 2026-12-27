@@ -32,7 +32,9 @@ ELEMENTS = {
               "jpcrp_cor:RevenueIFRSSummaryOfBusinessResults",
               "jpcrp_cor:OperatingRevenuesSummaryOfBusinessResults"],
     "op": ["jppfs_cor:OperatingIncome", "jpcrp_cor:OperatingProfitLossIFRS",
-           "jpcrp_cor:OperatingIncomeLossSummaryOfBusinessResults"],
+           "jpcrp_cor:OperatingIncomeLossSummaryOfBusinessResults",
+           "jpcrp_cor:OperatingIncomeSummaryOfBusinessResults",
+           "jpcrp_cor:OperatingProfitLossSummaryOfBusinessResults"],
     "net": ["jppfs_cor:ProfitLoss", "jpcrp_cor:ProfitLossIFRS",
             "jpcrp_cor:ProfitLossAttributableToOwnersOfParentSummaryOfBusinessResults",
             "jpcrp_cor:ProfitLossSummaryOfBusinessResults"],
@@ -44,7 +46,8 @@ ELEMENTS = {
                "jpcrp_cor:AssetsIFRSSummaryOfBusinessResults"],
     "ocf": ["jppfs_cor:NetCashProvidedByUsedInOperatingActivities",
             "jpcrp_cor:CashFlowsFromUsedInOperatingActivitiesIFRS",
-            "jpcrp_cor:CashFlowsFromOperatingActivitiesSummaryOfBusinessResults"],
+            "jpcrp_cor:CashFlowsFromOperatingActivitiesSummaryOfBusinessResults",
+            "jpcrp_cor:NetCashProvidedByUsedInOperatingActivitiesSummaryOfBusinessResults"],
 }
 
 
