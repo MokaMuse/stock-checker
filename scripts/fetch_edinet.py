@@ -27,13 +27,24 @@ BASE = "https://api.edinet-fsa.go.jp/api/v2"
 # 勘定科目IDの候補（会社・業種で揺れるため複数持つ）
 ELEMENTS = {
     "sales": ["jppfs_cor:NetSales", "jpcrp_cor:RevenueIFRS",
-              "jppfs_cor:OperatingRevenue1", "jppfs_cor:GrossOperatingRevenue"],
-    "op": ["jppfs_cor:OperatingIncome", "jpcrp_cor:OperatingProfitLossIFRS"],
-    "net": ["jppfs_cor:ProfitLoss", "jpcrp_cor:ProfitLossIFRS"],
-    "equity": ["jppfs_cor:NetAssets", "jpcrp_cor:EquityIFRS"],
-    "assets": ["jppfs_cor:Assets", "jpcrp_cor:AssetsIFRS"],
+              "jppfs_cor:OperatingRevenue1", "jppfs_cor:GrossOperatingRevenue",
+              "jpcrp_cor:NetSalesSummaryOfBusinessResults",
+              "jpcrp_cor:RevenueIFRSSummaryOfBusinessResults",
+              "jpcrp_cor:OperatingRevenuesSummaryOfBusinessResults"],
+    "op": ["jppfs_cor:OperatingIncome", "jpcrp_cor:OperatingProfitLossIFRS",
+           "jpcrp_cor:OperatingIncomeLossSummaryOfBusinessResults"],
+    "net": ["jppfs_cor:ProfitLoss", "jpcrp_cor:ProfitLossIFRS",
+            "jpcrp_cor:ProfitLossAttributableToOwnersOfParentSummaryOfBusinessResults",
+            "jpcrp_cor:ProfitLossSummaryOfBusinessResults"],
+    "equity": ["jppfs_cor:NetAssets", "jpcrp_cor:EquityIFRS",
+               "jpcrp_cor:NetAssetsSummaryOfBusinessResults",
+               "jpcrp_cor:EquityIFRSSummaryOfBusinessResults"],
+    "assets": ["jppfs_cor:Assets", "jpcrp_cor:AssetsIFRS",
+               "jpcrp_cor:TotalAssetsSummaryOfBusinessResults",
+               "jpcrp_cor:AssetsIFRSSummaryOfBusinessResults"],
     "ocf": ["jppfs_cor:NetCashProvidedByUsedInOperatingActivities",
-            "jpcrp_cor:CashFlowsFromUsedInOperatingActivitiesIFRS"],
+            "jpcrp_cor:CashFlowsFromUsedInOperatingActivitiesIFRS",
+            "jpcrp_cor:CashFlowsFromOperatingActivitiesSummaryOfBusinessResults"],
 }
 
 
@@ -81,15 +92,20 @@ def parse_csv_zip(raw):
                     # 連結・当期を優先し、単体や内訳は避ける
                     if "NonConsolidated" in ctx or "Member" in ctx:
                         continue
-                    period = "current" if "CurrentYear" in ctx else \
-                        "prior" if "Prior1Year" in ctx else None
-                    if not period:
+                    # fin配列の添字: 0=5期前 … 3=2期前、4=直近。
+                    # 財務諸表は当期・前期のみ、主要経営指標の推移は5期分ある。
+                    period = 4 if "CurrentYear" in ctx else \
+                        3 if "Prior1Year" in ctx else \
+                        2 if "Prior2Year" in ctx else \
+                        1 if "Prior3Year" in ctx else \
+                        0 if "Prior4Year" in ctx else None
+                    if period is None:
                         continue
                     try:
                         num = float(val) / 1_000_000
                     except ValueError:
                         continue
-                    values.setdefault(field, {})[period] = round(num)
+                    values.setdefault(field, {}).setdefault(period, round(num))
     return values
 
 
@@ -117,10 +133,8 @@ def main():
             continue
         fin = [{}, {}, {}, {}, {}]
         for field, periods in values.items():
-            if "prior" in periods:
-                fin[3][field] = periods["prior"]
-            if "current" in periods:
-                fin[4][field] = periods["current"]
+            for idx, num in periods.items():
+                fin[idx][field] = num
         entry = companies.get(code, {"code": code, "name": doc.get("filerName", ""),
                                       "sector": "", "fin": fin})
         entry["fin"] = fin
