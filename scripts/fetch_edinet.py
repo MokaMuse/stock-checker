@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""EDINET API v2 から有価証券報告書の財務数字を取り data/financials.json に書く。
+
+APIキーは環境変数 EDINET_API_KEY（GitHub Secrets）から読む。キー未設定なら
+何もせず正常終了するので、手入力・CSV取り込みだけでアプリは動く。
+
+仕組み: 直近400日の書類一覧から、対象銘柄（data/tickers.json）の
+有価証券報告書（docTypeCode=120）を探し、CSV（type=5）をダウンロードして
+主要な勘定科目を抜き出す。勘定科目のタグは会社で揺れるため、
+取れた項目だけを入れ、欠けた項目は手入力で補う前提の補助機能。
+出典: 金融庁 EDINET（公共データ利用規約 PDL 1.0 に基づき加工して利用）。
+"""
+import csv
+import io
+import json
+import os
+import pathlib
+import sys
+import urllib.request
+import zipfile
+from datetime import date, timedelta
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+KEY = os.environ.get("EDINET_API_KEY", "").strip()
+BASE = "https://api.edinet-fsa.go.jp/api/v2"
+
+# 勘定科目IDの候補（会社・業種で揺れるため複数持つ）
+ELEMENTS = {
+    "sales": ["jppfs_cor:NetSales", "jpcrp_cor:RevenueIFRS",
+              "jppfs_cor:OperatingRevenue1", "jppfs_cor:GrossOperatingRevenue"],
+    "op": ["jppfs_cor:OperatingIncome", "jpcrp_cor:OperatingProfitLossIFRS"],
+    "net": ["jppfs_cor:ProfitLoss", "jpcrp_cor:ProfitLossIFRS"],
+    "equity": ["jppfs_cor:NetAssets", "jpcrp_cor:EquityIFRS"],
+    "assets": ["jppfs_cor:Assets", "jpcrp_cor:AssetsIFRS"],
+    "ocf": ["jppfs_cor:NetCashProvidedByUsedInOperatingActivities",
+            "jpcrp_cor:CashFlowsFromUsedInOperatingActivitiesIFRS"],
+}
+
+
+def get_json(path):
+    req = urllib.request.Request(f"{BASE}{path}&Subscription-Key={KEY}")
+    with urllib.request.urlopen(req, timeout=30) as res:
+        return json.load(res)
+
+
+def find_reports(codes):
+    """直近400日の書類一覧から対象銘柄の有価証券報告書を探す。"""
+    found = {}
+    today = date.today()
+    for back in range(400):
+        d = today - timedelta(days=back)
+        try:
+            data = get_json(f"/documents.json?date={d.isoformat()}&type=2")
+        except Exception as e:
+            print(f"{d}: {e}", file=sys.stderr)
+            continue
+        for doc in data.get("results", []):
+            sec = (doc.get("secCode") or "")[:4]
+            if sec in codes and doc.get("docTypeCode") == "120" and sec not in found:
+                found[sec] = doc
+        if len(found) == len(codes):
+            break
+    return found
+
+
+def parse_csv_zip(raw):
+    """EDINETのCSV zipから主要科目の当期・前期値を抜く。単位は円→百万円。"""
+    values = {}
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        for name in z.namelist():
+            if not name.lower().endswith(".csv"):
+                continue
+            text = z.read(name).decode("utf-16", errors="ignore")
+            for row in csv.DictReader(io.StringIO(text), delimiter="\t"):
+                eid = row.get("要素ID", "")
+                ctx = row.get("コンテキストID", "")
+                val = row.get("値", "").replace(",", "")
+                for field, candidates in ELEMENTS.items():
+                    if eid not in candidates:
+                        continue
+                    # 連結・当期を優先し、単体や内訳は避ける
+                    if "NonConsolidated" in ctx or "Member" in ctx:
+                        continue
+                    period = "current" if "CurrentYear" in ctx else \
+                        "prior" if "Prior1Year" in ctx else None
+                    if not period:
+                        continue
+                    try:
+                        num = float(val) / 1_000_000
+                    except ValueError:
+                        continue
+                    values.setdefault(field, {})[period] = round(num)
+    return values
+
+
+def main():
+    if not KEY:
+        print("EDINET_API_KEY not set; skipping (manual input still works)")
+        return
+    codes = json.loads((ROOT / "data/tickers.json").read_text())["tickers"]
+    out_path = ROOT / "data/financials.json"
+    old = {}
+    if out_path.exists():
+        old = json.loads(out_path.read_text()).get("companies", {})
+    companies = dict(old)
+    reports = find_reports(set(codes))
+    print(f"found reports for {len(reports)}/{len(codes)} tickers")
+    for code, doc in reports.items():
+        try:
+            url = f"{BASE}/documents/{doc['docID']}?type=5&Subscription-Key={KEY}"
+            with urllib.request.urlopen(url, timeout=60) as res:
+                values = parse_csv_zip(res.read())
+        except Exception as e:
+            print(f"{code}: {e}", file=sys.stderr)
+            continue
+        if not values:
+            continue
+        fin = [{}, {}, {}, {}, {}]
+        for field, periods in values.items():
+            if "prior" in periods:
+                fin[3][field] = periods["prior"]
+            if "current" in periods:
+                fin[4][field] = periods["current"]
+        entry = companies.get(code, {"code": code, "name": doc.get("filerName", ""),
+                                      "sector": "", "fin": fin})
+        entry["fin"] = fin
+        companies[code] = entry
+    out = {"updated": date.today().isoformat(), "companies": companies,
+           "source": "金融庁 EDINET の有価証券報告書を加工して作成"}
+    out_path.write_text(json.dumps(out, ensure_ascii=False, indent=1))
+    print(f"wrote {len(companies)} companies")
+
+
+if __name__ == "__main__":
+    main()
