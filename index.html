@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>銘柄点検ノート｜日本株を10項目で見比べる</title>
+<meta name="description" content="決算の数字から日本株を10項目で点検し、20社まで見比べ、保有株の配当とNISA枠を管理できる無料Webアプリ。入力データはブラウザ内だけに保存されます。">
+<style>
+:root{--navy:#123B5F;--teal:#0F766E;--bg:#F3F7F8;--ink:#24333F;--mut:#64748b;--line:#d7e3e8;--good:#dcfce7;--mid:#fef9c3;--bad:#fee2e2}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--navy);color:#fff;padding:22px 16px}header h1{margin:0;font-size:26px}header p{margin:6px 0 0;opacity:.9;font-size:14px}
+nav{display:flex;gap:6px;flex-wrap:wrap;padding:12px 16px 0;max-width:1180px;margin:auto}
+nav button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:9px 16px;cursor:pointer;font-size:15px}
+nav button.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+main{max-width:1180px;margin:auto;padding:16px}
+section{display:none;background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+section.on{display:block}h2{margin:0 0 12px;color:var(--navy)}h3{color:var(--navy)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:10px 0}
+label{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:4px}
+input,select,textarea{padding:9px;border:1px solid var(--line);border-radius:8px;font-size:15px;background:#fff;color:var(--ink)}
+button.act{background:var(--teal);color:#fff;border:0;border-radius:8px;padding:10px 16px;cursor:pointer;font-size:15px}
+button.sub{background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid var(--line);padding:7px 8px;text-align:right;white-space:nowrap}th{background:#eef4f6;text-align:center}td.l,th.l{text-align:left}
+.scroll{overflow-x:auto}.g{background:var(--good)}.y{background:var(--mid)}.r{background:var(--bad)}
+.big{font-size:22px;font-weight:700;color:var(--navy)}.note{font-size:13px;color:var(--mut);line-height:1.7}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.card{border:1px solid var(--line);border-radius:12px;padding:14px}
+canvas{max-width:100%;height:auto;background:#fbfdfd;border:1px solid var(--line);border-radius:10px}
+footer{max-width:1180px;margin:auto;padding:0 16px 32px;font-size:13px;color:var(--mut);line-height:1.8}
+@media(max-width:640px){header h1{font-size:21px}section{padding:13px}input{width:100%}}
+</style>
+</head>
+<body>
+<header><h1>銘柄点検ノート</h1><p>決算の数字を入れて、10項目で点検。20社まで見比べ、配当とNISA枠もまとめて管理できます。</p></header>
+<nav id="tabs">
+<button data-t="check" class="on">銘柄点検</button><button data-t="compare">見比べ表</button>
+<button data-t="hold">保有・配当</button><button data-t="nisa">NISA枠</button><button data-t="set">設定・データ</button>
+</nav>
+<main>
+<section id="check" class="on">
+<h2>銘柄点検（10項目）</h2>
+<p class="note">最初は架空のサンプル会社が入っています。銘柄コードを入れると、公開データ（1日1回更新の終値）にある銘柄は株価が自動で入ります。財務数字は手入力かCSV取り込みで入れてください。入力内容はこのブラウザの中だけに保存され、公開されません。</p>
+<div class="row">
+<label>会社を選ぶ<select id="coSel"></select></label>
+<label>銘柄コード（4桁）<input id="code" size="8" placeholder="例 7203"></label>
+<label>会社名<input id="name" size="18"></label>
+<label>業種<input id="sector" size="14"></label>
+<label>株価（円）<input id="price" type="number" step="any"></label>
+<label>配当予想（円/株・年）<input id="divF" type="number" step="any"></label>
+<label>EPS（円）<input id="eps" type="number" step="any"></label>
+<label>BPS（円）<input id="bps" type="number" step="any"></label>
+<button class="act" id="saveCo">保存</button><button class="sub" id="newCo">新しい会社</button><button class="sub" id="delCo">削除</button>
+</div>
+<div class="scroll"><table id="finTable"></table></div>
+<p class="note">単位は百万円でも億円でも構いません（5期分でそろえてください）。配当は1株あたり年額（円）です。</p>
+<div class="row"><button class="act" id="runCheck">点検する</button><span id="score" class="big"></span></div>
+<div class="scroll"><table id="judgeTable"></table></div>
+<h3>売上高と営業利益の推移</h3><canvas id="chart1" width="860" height="340"></canvas>
+</section>
+
+<section id="compare">
+<h2>見比べ表（20社まで・8項目）</h2>
+<p class="note">登録した会社を同じ8項目で並べます。緑が○、黄が△、赤が×の目安です。○の多い順に並びます。</p>
+<div class="row"><button class="act" id="runCompare">見比べる</button></div>
+<div class="scroll"><table id="cmpTable"></table></div>
+</section>
+
+<section id="hold">
+<h2>保有一覧と配当カレンダー</h2>
+<div class="row">
+<label>銘柄コード<input id="hCode" size="8"></label><label>会社名<input id="hName" size="16"></label>
+<label>業種<input id="hSector" size="12"></label><label>株数<input id="hShares" type="number"></label>
+<label>取得単価（円）<input id="hCost" type="number" step="any"></label><label>現在株価（円）<input id="hPrice" type="number" step="any"></label>
+<label>年間配当（円/株）<input id="hDiv" type="number" step="any"></label>
+<label>配当月（例 3,9）<input id="hMonths" size="10"></label>
+<label>口座<select id="hAcct"><option value="nisa">NISA</option><option value="tax">課税</option></select></label>
+<button class="act" id="addHold">追加</button>
+</div>
+<div class="cards" id="holdCards"></div>
+<div class="scroll" style="margin-top:12px"><table id="holdTable"></table></div>
+<h3>月別配当見込み</h3>
+<div class="scroll"><table id="calTable"></table></div>
+<canvas id="chart2" width="860" height="300" style="margin-top:12px"></canvas>
+<p class="note">課税口座の税引後は配当に20.315%の税率を引いた概算です。NISA口座は非課税として計算します。配当月が複数ある場合は年額を等分します。</p>
+</section>
+
+<section id="nisa">
+<h2>NISA枠の管理</h2>
+<div class="row">
+<label>今年つみたて投資枠で使った額（円）<input id="nTsumi" type="number"></label>
+<label>今年成長投資枠で使った額（円）<input id="nGrow" type="number"></label>
+<label>生涯枠で使った額・取得残高（円）<input id="nLife" type="number"></label>
+<label>うち成長投資枠分（円）<input id="nLifeGrow" type="number"></label>
+<button class="act" id="saveNisa">保存して計算</button>
+</div>
+<div class="cards" id="nisaCards"></div>
+<p class="note">上限は、年間つみたて投資枠120万円・成長投資枠240万円・合計360万円、生涯1,800万円（うち成長投資枠1,200万円）で計算しています。売却で復活する枠の扱いは含めていません。制度の詳細は金融庁の案内でご確認ください。</p>
+</section>
+
+<section id="set">
+<h2>設定・データ</h2>
+<h3>判定の目安（○になる基準／×になる基準）</h3>
+<div class="scroll"><table id="thTable"></table></div>
+<div class="row"><button class="act" id="saveTh">目安を保存</button><button class="sub" id="resetTh">初期値に戻す</button></div>
+<h3>CSV取り込み・書き出し</h3>
+<p class="note">財務CSVの形式: コード,会社名,業種,株価,配当予想,EPS,BPS,期,売上高,営業利益,純利益,自己資本,総資産,営業CF,配当（1社5行、期は1〜5）</p>
+<div class="row"><input type="file" id="csvFile" accept=".csv,text/csv"><button class="sub" id="exportCsv">財務CSVを書き出す</button>
+<button class="sub" id="exportJson">全データを書き出す</button><label>全データを取り込む<input type="file" id="jsonFile" accept=".json,application/json"></label></div>
+<div class="row"><button class="sub" id="resetAll">サンプルに戻す</button><span class="note" id="dataInfo"></span></div>
+</section>
+</main>
+<footer>
+<p>このアプリは数字の整理と計算のための道具です。特定の銘柄の売買をおすすめするものではなく、投資助言ではありません。投資の判断はご自身でお願いします。株価は1日1回更新される終値の参考値で、遅延や誤りがある場合があります。財務数字は入力値・取得値の正確さを保証しません。決算短信や有価証券報告書など一次情報でご確認ください。</p>
+<p>入力した保有株・NISA枠・財務数字は、このブラウザのlocalStorageだけに保存され、サーバーへ送信されません。ブラウザのデータを消すと入力内容も消えるため、大事なデータは「全データを書き出す」で保存してください。</p>
+</footer>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const KEY="stockCheckerV1";
+const FIELDS=[["sales","売上高"],["op","営業利益"],["net","純利益"],["equity","自己資本"],["assets","総資産"],["ocf","営業CF"],["div","配当(円/株)"]];
+const ITEMS=[
+ {k:"salesG",n:"売上高成長率(年平均)",cat:"成長性",unit:"%",dir:1,g:5,b:0},
+ {k:"opG",n:"営業利益成長率(年平均)",cat:"成長性",unit:"%",dir:1,g:5,b:0},
+ {k:"opM",n:"営業利益率(直近期)",cat:"収益性",unit:"%",dir:1,g:10,b:3},
+ {k:"roe",n:"ROE(直近期)",cat:"収益性",unit:"%",dir:1,g:10,b:5},
+ {k:"eqR",n:"自己資本比率",cat:"安全性",unit:"%",dir:1,g:50,b:30},
+ {k:"ocfY",n:"営業CFプラス年数(5期中)",cat:"安全性",unit:"年",dir:1,g:5,b:2},
+ {k:"per",n:"PER",cat:"割安さ",unit:"倍",dir:-1,g:12,b:20},
+ {k:"pbr",n:"PBR",cat:"割安さ",unit:"倍",dir:-1,g:1,b:2},
+ {k:"yield",n:"配当利回り(予想)",cat:"株主還元",unit:"%",dir:1,g:4,b:2},
+ {k:"payout",n:"配当性向(直近期)",cat:"株主還元",unit:"%",dir:-1,g:50,b:80}];
+const CMP=["salesG","opM","roe","eqR","ocfY","per","yield","payout"];
+function sample(){return{
+ companies:[
+  {code:"9001",name:"サンプル食品（架空）",sector:"食品",price:2400,divF:96,eps:210,bps:2600,fin:[
+   {sales:82000,op:7200,net:4800,equity:62000,assets:98000,ocf:6500,div:72},
+   {sales:86000,op:7900,net:5300,equity:66000,assets:102000,ocf:7100,div:78},
+   {sales:90500,op:8600,net:5800,equity:70500,assets:106000,ocf:7600,div:84},
+   {sales:95200,op:9300,net:6300,equity:75500,assets:110000,ocf:8200,div:90},
+   {sales:100000,op:10100,net:6900,equity:81000,assets:115000,ocf:8900,div:96}]},
+  {code:"9002",name:"サンプル電機（架空）",sector:"電機",price:5200,divF:104,eps:330,bps:4100,fin:[
+   {sales:240000,op:15000,net:9800,equity:150000,assets:310000,ocf:14000,div:80},
+   {sales:252000,op:14200,net:9100,equity:156000,assets:322000,ocf:11800,div:84},
+   {sales:248000,op:12800,net:8200,equity:160000,assets:330000,ocf:9600,div:88},
+   {sales:261000,op:14900,net:10100,equity:168000,assets:341000,ocf:13200,div:96},
+   {sales:275000,op:16800,net:11600,equity:178000,assets:352000,ocf:15100,div:104}]},
+  {code:"9003",name:"サンプル商事（架空）",sector:"卸売",price:1800,divF:108,eps:260,bps:2300,fin:[
+   {sales:180000,op:8200,net:6100,equity:58000,assets:190000,ocf:5200,div:84},
+   {sales:176000,op:7600,net:5600,equity:60500,assets:194000,ocf:-1800,div:88},
+   {sales:188000,op:8900,net:6800,equity:64800,assets:201000,ocf:7400,div:96},
+   {sales:195000,op:9400,net:7200,equity:69200,assets:208000,ocf:6900,div:102},
+   {sales:203000,op:10200,net:7900,equity:74200,assets:216000,ocf:8100,div:108}]}],
+ holdings:[
+  {code:"9001",name:"サンプル食品（架空）",sector:"食品",shares:100,cost:2100,price:2400,div:96,months:[3,9],acct:"nisa"},
+  {code:"9003",name:"サンプル商事（架空）",sector:"卸売",shares:200,cost:1650,price:1800,div:108,months:[3,9],acct:"tax"}],
+ nisa:{tsumi:600000,grow:900000,life:3200000,lifeGrow:2100000},
+ th:Object.fromEntries(ITEMS.map(i=>[i.k,{g:i.g,b:i.b}]))};}
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))||sample()}catch(e){S=sample()}
+if(!S.companies||!S.th)S=sample();
+let cur=0,pubPrices={},pubFin={};
+function save(){localStorage.setItem(KEY,JSON.stringify(S))}
+function num(v){const n=parseFloat(v);return isNaN(n)?null:n}
+function fmt(v,d=1){return v==null||!isFinite(v)?"—":v.toLocaleString("ja-JP",{maximumFractionDigits:d,minimumFractionDigits:0})}
+function yen(v){return v==null||!isFinite(v)?"—":Math.round(v).toLocaleString("ja-JP")+"円"}
+function metrics(c){
+ const f=c.fin.filter(r=>r&&r.sales!=null),last=f[f.length-1]||{},first=f[0]||{};
+ const yrs=Math.max(f.length-1,1);
+ const growth=(a,b)=>a>0&&b>0?(Math.pow(b/a,1/yrs)-1)*100:null;
+ return{
+  salesG:growth(first.sales,last.sales),opG:growth(first.op,last.op),
+  opM:last.sales?last.op/last.sales*100:null,
+  roe:last.equity?last.net/last.equity*100:null,
+  eqR:last.assets?last.equity/last.assets*100:null,
+  ocfY:f.length?f.filter(r=>r.ocf>0).length:null,
+  per:c.eps>0?c.price/c.eps:null,pbr:c.bps>0?c.price/c.bps:null,
+  yield:c.price>0?c.divF/c.price*100:null,
+  payout:c.eps>0&&last.div!=null?last.div/c.eps*100:null};}
+function judge(item,v){
+ if(v==null||!isFinite(v))return{t:"—",c:""};
+ const th=S.th[item.k];
+ if(item.dir>0)return v>=th.g?{t:"○",c:"g"}:v<=th.b?{t:"×",c:"r"}:{t:"△",c:"y"};
+ return v<=th.g?{t:"○",c:"g"}:v>=th.b?{t:"×",c:"r"}:{t:"△",c:"y"};}
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
+ document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x===b));
+ document.querySelectorAll("main section").forEach(s=>s.classList.toggle("on",s.id===b.dataset.t));});
+function renderCoSel(){$("coSel").innerHTML=S.companies.map((c,i)=>`<option value="${i}">${c.code} ${c.name}</option>`).join("");$("coSel").value=cur}
+function loadCo(){
+ const c=S.companies[cur];if(!c)return;
+ $("code").value=c.code;$("name").value=c.name;$("sector").value=c.sector||"";
+ $("price").value=c.price??"";$("divF").value=c.divF??"";$("eps").value=c.eps??"";$("bps").value=c.bps??"";
+ let h="<tr><th class='l'>期</th>"+FIELDS.map(f=>`<th>${f[1]}</th>`).join("")+"</tr>";
+ for(let i=0;i<5;i++){const r=c.fin[i]||{};
+  h+=`<tr><td class="l">${i+1}期前${i===4?"（直近）":""}</td>`+FIELDS.map(f=>`<td><input data-fin="${i}:${f[0]}" type="number" step="any" value="${r[f[0]]??""}" style="width:110px"></td>`).join("")+"</tr>";}
+ $("finTable").innerHTML=h;renderCoSel();}
+function readCo(){
+ const c=S.companies[cur];if(!c)return;
+ c.code=$("code").value.trim();c.name=$("name").value.trim();c.sector=$("sector").value.trim();
+ c.price=num($("price").value);c.divF=num($("divF").value);c.eps=num($("eps").value);c.bps=num($("bps").value);
+ document.querySelectorAll("[data-fin]").forEach(inp=>{const[i,k]=inp.dataset.fin.split(":");c.fin[+i]=c.fin[+i]||{};c.fin[+i][k]=num(inp.value)});}
+$("coSel").onchange=()=>{readCo();cur=+$("coSel").value;loadCo();runCheck()};
+$("code").addEventListener("change",()=>{
+ const code=$("code").value.trim();
+ if(pubPrices[code]){$("price").value=pubPrices[code].price;$("dataInfo").textContent=`公開データから株価を入れました（${pubPrices[code].date||""}終値）`}
+ if(pubFin[code]&&S.companies[cur]){Object.assign(S.companies[cur],pubFin[code]);loadCo();$("dataInfo").textContent="公開データから財務数字を入れました。一次情報でご確認ください。"}});
+$("saveCo").onclick=()=>{readCo();save();loadCo();runCheck();alert("保存しました（このブラウザ内だけ）")};
+$("newCo").onclick=()=>{if(S.companies.length>=20)return alert("登録は20社までです");
+ S.companies.push({code:"",name:"新しい会社",sector:"",price:null,divF:null,eps:null,bps:null,fin:[{},{},{},{},{}]});
+ cur=S.companies.length-1;save();loadCo()};
+$("delCo").onclick=()=>{if(S.companies.length<=1)return;if(!confirm("この会社を削除しますか？"))return;
+ S.companies.splice(cur,1);cur=0;save();loadCo();runCheck()};
+function barChart(cv,labels,series){
+ const x=cv.getContext("2d"),W=cv.width,H=cv.height;x.clearRect(0,0,W,H);
+ const all=series.flatMap(s=>s.data).filter(v=>v!=null);
+ if(!all.length){x.fillStyle="#64748b";x.font="16px sans-serif";x.fillText("データがありません",20,40);return}
+ const max=Math.max(...all,0),min=Math.min(...all,0),pad=46,bw=(W-pad*2)/labels.length;
+ const y=v=>H-40-(v-min)/(max-min||1)*(H-90);
+ x.strokeStyle="#cbd5e1";x.beginPath();x.moveTo(pad,y(0));x.lineTo(W-pad,y(0));x.stroke();
+ series.forEach((s,si)=>{x.fillStyle=s.color;
+  s.data.forEach((v,i)=>{if(v==null)return;const w=bw/(series.length+1);
+   x.fillRect(pad+i*bw+si*w+4,Math.min(y(v),y(0)),w-6,Math.abs(y(0)-y(v)))})});
+ x.fillStyle="#24333F";x.font="13px sans-serif";
+ labels.forEach((l,i)=>x.fillText(l,pad+i*bw+6,H-16));
+ series.forEach((s,i)=>{x.fillStyle=s.color;x.fillRect(pad+i*170,12,14,14);x.fillStyle="#24333F";x.fillText(s.name,pad+i*170+20,24)});}
+function runCheck(){
+ readCo();const c=S.companies[cur];if(!c)return;const m=metrics(c);let ok=0;
+ let h="<tr><th class='l'>分野</th><th class='l'>項目</th><th>数字</th><th>判定</th><th>○の目安</th><th>×の目安</th></tr>";
+ ITEMS.forEach(it=>{const j=judge(it,m[it.k]);if(j.t==="○")ok++;
+  h+=`<tr><td class="l">${it.cat}</td><td class="l">${it.n}</td><td>${fmt(m[it.k],it.k==="ocfY"?0:1)}${m[it.k]!=null?it.unit:""}</td><td class="${j.c}" style="font-size:18px">${j.t}</td><td>${S.th[it.k].g}${it.unit}</td><td>${S.th[it.k].b}${it.unit}</td></tr>`});
+ $("judgeTable").innerHTML=h;$("score").textContent=`○は10項目中 ${ok} 個`;
+ barChart($("chart1"),["1期前","2期前","3期前","4期前","直近"].slice(5-c.fin.length),
+  [{name:"売上高",color:"#123B5F",data:c.fin.map(r=>r.sales)},
+   {name:"営業利益",color:"#0F766E",data:c.fin.map(r=>r.op)}]);}
+$("runCheck").onclick=()=>{runCheck();save()};
+function runCompare(){
+ readCo();
+ const rows=S.companies.map(c=>{const m=metrics(c);
+  const ok=CMP.filter(k=>judge(ITEMS.find(i=>i.k===k),m[k]).t==="○").length;
+  return{c,m,ok}}).sort((a,b)=>b.ok-a.ok);
+ let h="<tr><th>順位</th><th class='l'>会社</th><th>株価</th>"+CMP.map(k=>`<th>${ITEMS.find(i=>i.k===k).n}</th>`).join("")+"<th>○の数</th></tr>";
+ rows.forEach((r,i)=>{h+=`<tr><td>${i+1}</td><td class="l">${r.c.code} ${r.c.name}</td><td>${fmt(r.c.price,0)}</td>`+
+  CMP.map(k=>{const it=ITEMS.find(x=>x.k===k),j=judge(it,r.m[k]);
+   return `<td class="${j.c}">${fmt(r.m[k],k==="ocfY"?0:1)}${r.m[k]!=null?it.unit:""} ${j.t}</td>`}).join("")+
+  `<td><b>${r.ok}</b></td></tr>`});
+ $("cmpTable").innerHTML=h;}
+$("runCompare").onclick=runCompare;
+function renderHold(){
+ const tax=0.20315;let val=0,cost=0,divPre=0,divPost=0;const bySec={},months=Array(12).fill(0);
+ let h="<tr><th class='l'>会社</th><th>株数</th><th>取得単価</th><th>株価</th><th>評価額</th><th>損益</th><th>年間配当(税引前)</th><th>年間配当(税引後)</th><th>口座</th><th></th></tr>";
+ S.holdings.forEach((x,i)=>{
+  const v=x.shares*x.price,cs=x.shares*x.cost,d=x.shares*x.div,
+        dp=x.acct==="nisa"?d:d*(1-tax);
+  val+=v;cost+=cs;divPre+=d;divPost+=dp;bySec[x.sector||"その他"]=(bySec[x.sector||"その他"]||0)+v;
+  (x.months&&x.months.length?x.months:[12]).forEach(mo=>{if(mo>=1&&mo<=12)months[mo-1]+=dp/(x.months.length||1)});
+  h+=`<tr><td class="l">${x.code} ${x.name}</td><td>${fmt(x.shares,0)}</td><td>${fmt(x.cost,0)}</td><td>${fmt(x.price,0)}</td><td>${yen(v)}</td><td class="${v-cs>=0?"g":"r"}">${yen(v-cs)}</td><td>${yen(d)}</td><td>${yen(dp)}</td><td>${x.acct==="nisa"?"NISA":"課税"}</td><td><button class="sub" data-delh="${i}">削除</button></td></tr>`});
+ $("holdTable").innerHTML=h;
+ document.querySelectorAll("[data-delh]").forEach(b=>b.onclick=()=>{S.holdings.splice(+b.dataset.delh,1);save();renderHold()});
+ const sec=Object.entries(bySec).map(([k,v])=>`${k} ${val?fmt(v/val*100):0}%`).join("／")||"—";
+ $("holdCards").innerHTML=
+  `<div class="card">評価額<div class="big">${yen(val)}</div></div>
+   <div class="card">損益<div class="big">${yen(val-cost)}</div><span class="note">取得額 ${yen(cost)}</span></div>
+   <div class="card">年間配当（税引前）<div class="big">${yen(divPre)}</div></div>
+   <div class="card">年間配当（税引後）<div class="big">${yen(divPost)}</div><span class="note">月平均 ${yen(divPost/12)}</span></div>
+   <div class="card">業種割合<div>${sec}</div></div>`;
+ $("calTable").innerHTML="<tr>"+months.map((_,i)=>`<th>${i+1}月</th>`).join("")+"</tr><tr>"+
+  months.map(v=>`<td>${yen(v)}</td>`).join("")+"</tr>";
+ barChart($("chart2"),months.map((_,i)=>`${i+1}月`),[{name:"配当見込み(税引後)",color:"#0F766E",data:months}]);}
+$("addHold").onclick=()=>{
+ const code=$("hCode").value.trim();
+ let price=num($("hPrice").value);
+ if(price==null&&pubPrices[code])price=pubPrices[code].price;
+ S.holdings.push({code,name:$("hName").value.trim(),sector:$("hSector").value.trim(),
+  shares:num($("hShares").value)||0,cost:num($("hCost").value)||0,price:price||0,
+  div:num($("hDiv").value)||0,
+  months:$("hMonths").value.split(/[,\s、]+/).map(v=>parseInt(v)).filter(v=>v>=1&&v<=12),
+  acct:$("hAcct").value});
+ save();renderHold()};
+function renderNisa(){
+ $("nTsumi").value=S.nisa.tsumi;$("nGrow").value=S.nisa.grow;
+ $("nLife").value=S.nisa.life;$("nLifeGrow").value=S.nisa.lifeGrow;
+ const now=new Date(),leftMonths=Math.max(12-now.getMonth(),1);
+ const yearLeft=Math.max(3600000-S.nisa.tsumi-S.nisa.grow,0);
+ const card=(t,v,sub="")=>`<div class="card">${t}<div class="big">${yen(v)}</div><span class="note">${sub}</span></div>`;
+ $("nisaCards").innerHTML=
+  card("今年のつみたて枠の残り",Math.max(1200000-S.nisa.tsumi,0),"上限120万円")+
+  card("今年の成長枠の残り",Math.max(2400000-S.nisa.grow,0),"上限240万円")+
+  card("今年の合計枠の残り",yearLeft,"上限360万円")+
+  card("12月まで毎月使える額",yearLeft/leftMonths,`残り${leftMonths}か月で割った額`)+
+  card("生涯枠の残り",Math.max(18000000-S.nisa.life,0),"上限1,800万円")+
+  card("生涯・成長枠の残り",Math.max(12000000-S.nisa.lifeGrow,0),"上限1,200万円");}
+$("saveNisa").onclick=()=>{S.nisa={tsumi:num($("nTsumi").value)||0,grow:num($("nGrow").value)||0,
+ life:num($("nLife").value)||0,lifeGrow:num($("nLifeGrow").value)||0};save();renderNisa()};
+function renderTh(){
+ $("thTable").innerHTML="<tr><th class='l'>項目</th><th>○の基準</th><th>×の基準</th></tr>"+
+  ITEMS.map(it=>`<tr><td class="l">${it.n}（${it.unit}）</td>
+   <td><input data-th="${it.k}:g" type="number" step="any" value="${S.th[it.k].g}" style="width:100px"></td>
+   <td><input data-th="${it.k}:b" type="number" step="any" value="${S.th[it.k].b}" style="width:100px"></td></tr>`).join("");}
+$("saveTh").onclick=()=>{document.querySelectorAll("[data-th]").forEach(inp=>{
+ const[k,side]=inp.dataset.th.split(":");S.th[k][side]=num(inp.value)});save();runCheck();alert("目安を保存しました")};
+$("resetTh").onclick=()=>{S.th=Object.fromEntries(ITEMS.map(i=>[i.k,{g:i.g,b:i.b}]));save();renderTh();runCheck()};
+function download(name,text,type="text/plain"){const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
+$("exportCsv").onclick=()=>{readCo();
+ let out="コード,会社名,業種,株価,配当予想,EPS,BPS,期,売上高,営業利益,純利益,自己資本,総資産,営業CF,配当\n";
+ S.companies.forEach(c=>c.fin.forEach((r,i)=>{out+=[c.code,c.name,c.sector,c.price,c.divF,c.eps,c.bps,i+1,
+  r.sales,r.op,r.net,r.equity,r.assets,r.ocf,r.div].map(v=>v??"").join(",")+"\n"}));
+ download("stock-checker-financials.csv",out,"text/csv")};
+$("csvFile").onchange=async e=>{const t=await e.target.files[0].text();
+ const lines=t.trim().split(/\r?\n/).slice(1),map=new Map();
+ lines.forEach(l=>{const v=l.split(",");if(v.length<15)return;
+  const code=v[0].trim();if(!map.has(code))map.set(code,{code,name:v[1],sector:v[2],
+   price:num(v[3]),divF:num(v[4]),eps:num(v[5]),bps:num(v[6]),fin:[{},{},{},{},{}]});
+  const c=map.get(code),i=Math.min(Math.max(parseInt(v[7])-1,0),4);
+  c.fin[i]={sales:num(v[8]),op:num(v[9]),net:num(v[10]),equity:num(v[11]),assets:num(v[12]),ocf:num(v[13]),div:num(v[14])}});
+ if(map.size){S.companies=[...map.values()].slice(0,20);cur=0;save();loadCo();runCheck();alert(`${map.size}社を取り込みました`)}};
+$("exportJson").onclick=()=>{readCo();download("stock-checker-data.json",JSON.stringify(S,null,2),"application/json")};
+$("jsonFile").onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());
+ if(d.companies&&d.holdings&&d.nisa&&d.th){S=d;cur=0;save();init();alert("取り込みました")}else alert("形式が違います")}
+ catch(err){alert("読み込めませんでした")}};
+$("resetAll").onclick=()=>{if(!confirm("入力内容を消してサンプルに戻しますか？"))return;
+ S=sample();cur=0;save();init()};
+async function loadPublic(){
+ try{const r=await fetch("data/prices.json",{cache:"no-store"});
+  if(r.ok){const d=await r.json();pubPrices=d.prices||{};
+   $("dataInfo").textContent=`公開株価データ: ${d.updated||""} 更新（${Object.keys(pubPrices).length}銘柄）`}}catch(e){}
+ try{const r=await fetch("data/financials.json",{cache:"no-store"});
+  if(r.ok){const d=await r.json();pubFin=d.companies||{}}}catch(e){}}
+function init(){loadCo();runCheck();runCompare();renderHold();renderNisa();renderTh()}
+init();loadPublic();
+</script>
+</body>
+</html>
