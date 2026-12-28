@@ -201,7 +201,8 @@ $("coSel").onchange=()=>{readCo();cur=+$("coSel").value;loadCo();runCheck()};
 $("code").addEventListener("change",()=>{
  const code=$("code").value.trim();
  if(pubPrices[code]){$("price").value=pubPrices[code].price;$("dataInfo").textContent=`公開データから株価を入れました（${pubPrices[code].date||""}終値）`}
- if(pubFin[code]&&S.companies[cur]){Object.assign(S.companies[cur],pubFin[code]);loadCo();$("dataInfo").textContent="公開データから財務数字を入れました。一次情報でご確認ください。"}});
+ if(pubFin[code]&&S.companies[cur]){Object.assign(S.companies[cur],JSON.parse(JSON.stringify(pubFin[code])));loadCo();$("dataInfo").textContent="公開データから財務数字を入れました。一次情報でご確認ください。"}
+ else if(code)$("dataInfo").textContent="この銘柄は公開データの対象外です。自動取得できるのは対象銘柄だけなので、財務数字は手入力かCSV取り込みで入れてください。"});
 $("saveCo").onclick=()=>{readCo();save();loadCo();runCheck();alert("保存しました（このブラウザ内だけ）")};
 $("newCo").onclick=()=>{if(S.companies.length>=20)return alert("登録は20社までです");
  S.companies.push({code:"",name:"新しい会社",sector:"",price:null,divF:null,eps:null,bps:null,fin:[{},{},{},{},{}]});
@@ -334,7 +335,7 @@ $("refreshData").onclick=async()=>{
  if(c&&pubPrices[code])c.price=pubPrices[code].price;
  save();loadCo();runCheck();runCompare();renderHold();
  btn.disabled=false;btn.textContent="最新データに更新";
- $("dataInfo").textContent=`最新データを読み直しました（${new Date().toLocaleTimeString("ja-JP")}）`};
+ $("dataInfo").textContent=pubFin[code]?`最新データを読み直しました（${new Date().toLocaleTimeString("ja-JP")}）`:"この銘柄は公開データの対象外です。自動取得できるのは対象銘柄だけなので、財務数字は手入力かCSV取り込みで入れてください。"};
 function init(){loadCo();runCheck();runCompare();renderHold();renderNisa();renderTh()}
 init();loadPublic();
 </script>
