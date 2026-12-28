@@ -26,27 +26,27 @@ BASE = "https://api.edinet-fsa.go.jp/api/v2"
 
 # 勘定科目IDの候補（会社・業種で揺れるため複数持つ）
 ELEMENTS = {
-    "sales": ["jppfs_cor:NetSales", "jpcrp_cor:RevenueIFRS",
+    "sales": ["jppfs_cor:NetSales", "jpigp_cor:RevenueIFRS", "jpcrp_cor:RevenueIFRS",
               "jppfs_cor:OperatingRevenue1", "jppfs_cor:GrossOperatingRevenue",
               "jpcrp_cor:NetSalesSummaryOfBusinessResults",
               "jpcrp_cor:RevenueIFRSSummaryOfBusinessResults",
               "jpcrp_cor:OperatingRevenuesSummaryOfBusinessResults"],
-    "op": ["jppfs_cor:OperatingIncome", "jpcrp_cor:OperatingProfitLossIFRS",
+    "op": ["jppfs_cor:OperatingIncome", "jpigp_cor:OperatingProfitLossIFRS", "jpcrp_cor:OperatingProfitLossIFRS",
            "jpcrp_cor:OperatingProfitLossIFRSSummaryOfBusinessResults",
            "jpcrp_cor:OperatingIncomeLossSummaryOfBusinessResults",
            "jpcrp_cor:OperatingIncomeSummaryOfBusinessResults",
            "jpcrp_cor:OperatingProfitLossSummaryOfBusinessResults"],
-    "net": ["jppfs_cor:ProfitLoss", "jpcrp_cor:ProfitLossIFRS",
+    "net": ["jppfs_cor:ProfitLoss", "jpigp_cor:ProfitLossIFRS", "jpcrp_cor:ProfitLossIFRS",
             "jpcrp_cor:ProfitLossAttributableToOwnersOfParentSummaryOfBusinessResults",
             "jpcrp_cor:ProfitLossSummaryOfBusinessResults"],
-    "equity": ["jppfs_cor:NetAssets", "jpcrp_cor:EquityIFRS",
+    "equity": ["jppfs_cor:NetAssets", "jpigp_cor:EquityIFRS", "jpcrp_cor:EquityIFRS",
                "jpcrp_cor:NetAssetsSummaryOfBusinessResults",
                "jpcrp_cor:EquityIFRSSummaryOfBusinessResults"],
-    "assets": ["jppfs_cor:Assets", "jpcrp_cor:AssetsIFRS",
+    "assets": ["jppfs_cor:Assets", "jpigp_cor:AssetsIFRS", "jpcrp_cor:AssetsIFRS",
                "jpcrp_cor:TotalAssetsSummaryOfBusinessResults",
                "jpcrp_cor:AssetsIFRSSummaryOfBusinessResults"],
     "ocf": ["jppfs_cor:NetCashProvidedByUsedInOperatingActivities",
-            "jpcrp_cor:CashFlowsFromUsedInOperatingActivitiesIFRS",
+            "jpigp_cor:CashFlowsFromUsedInOperatingActivitiesIFRS", "jpcrp_cor:CashFlowsFromUsedInOperatingActivitiesIFRS",
             "jpcrp_cor:CashFlowsFromOperatingActivitiesSummaryOfBusinessResults",
             "jpcrp_cor:NetCashProvidedByUsedInOperatingActivitiesSummaryOfBusinessResults"],
 }
@@ -181,11 +181,25 @@ def main():
         for field, periods in values.items():
             for idx, num in periods.items():
                 fin[idx][field] = num
-        # 既存データで埋まっている項目は、今回取れなくても消さない
-        old_fin = (companies.get(code) or {}).get("fin") or []
-        for idx in range(min(5, len(old_fin))):
-            for field, num in (old_fin[idx] or {}).items():
-                fin[idx].setdefault(field, num)
+        # 既存データで埋まっている項目は、今回取れなくても消さない。
+        # ただし決算期が進んでいると配列全体がずれるため、期末日の年の差
+        # だけ古い配列を左へずらしてから突き合わせる（agyレビュー指摘）。
+        old_entry = companies.get(code) or {}
+        old_fin = old_entry.get("fin") or []
+        shift = 0
+        try:
+            shift = (date.fromisoformat((doc.get("periodEnd") or "")[:10]).year
+                     - date.fromisoformat((old_entry.get("periodEnd") or "")[:10]).year)
+        except ValueError:
+            shift = 0
+        if 0 <= shift <= 4:
+            for idx in range(5):
+                src = idx + shift
+                if src >= len(old_fin):
+                    break
+                for field, num in (old_fin[src] or {}).items():
+                    if num is not None:
+                        fin[idx].setdefault(field, num)
         fins[code] = fin
         try:
             submitted_dates[code] = date.fromisoformat((doc.get("submitDateTime") or "")[:10])
@@ -229,10 +243,14 @@ def main():
         entry = companies.get(code, {"code": code, "name": doc.get("filerName", ""),
                                       "sector": "", "fin": fin})
         entry["fin"] = fin
+        if doc.get("periodEnd"):
+            entry["periodEnd"] = doc["periodEnd"][:10]
         companies[code] = entry
     out = {"updated": date.today().isoformat(), "companies": companies,
            "source": "金融庁 EDINET の有価証券報告書を加工して作成"}
-    out_path.write_text(json.dumps(out, ensure_ascii=False, indent=1))
+    tmp_path = out_path.with_suffix(".json.tmp")
+    tmp_path.write_text(json.dumps(out, ensure_ascii=False, indent=1))
+    os.replace(tmp_path, out_path)
     print(f"wrote {len(companies)} companies")
 
 
