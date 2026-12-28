@@ -1,0 +1,64 @@
+name: 全銘柄データの構築
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "index（索引づくり）/ fin（財務数字）/ daily（日次差分）"
+        required: true
+        default: "index"
+      chunk_days:
+        description: "indexで走査する日数"
+        required: false
+        default: "400"
+      limit:
+        description: "finで処理する銘柄数"
+        required: false
+        default: "300"
+  schedule:
+    # 構築が終わるまで2時間ごとに少しずつ進める。完了後はこの行を消す
+    - cron: "0 */2 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backfill
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 索引を進める（未完了の場合）
+        env:
+          EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
+          MODE: index
+          CHUNK_DAYS: ${{ inputs.chunk_days || '400' }}
+        if: ${{ inputs.mode == 'index' || github.event_name == 'schedule' }}
+        run: python3 scripts/build_all.py
+      - name: 財務数字を作る
+        env:
+          EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
+          MODE: fin
+          LIMIT: ${{ inputs.limit || '300' }}
+        if: ${{ inputs.mode == 'fin' || github.event_name == 'schedule' }}
+        run: python3 scripts/build_all.py
+      - name: 日次差分
+        env:
+          EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
+          MODE: daily
+        if: ${{ inputs.mode == 'daily' }}
+        run: python3 scripts/build_all.py
+      - name: 変更があればコミット
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/edinet_index.json data/fin
+          git diff --cached --quiet || git commit -m "全銘柄データの構築を進める"
+          git push
