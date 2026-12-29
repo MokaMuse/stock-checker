@@ -120,13 +120,24 @@ def download(doc_id):
         return res.read()
 
 
+def to_fin_list(values):
+    """parse_csv_zip の戻り値 {項目: {期の添字: 値}} を、
+    アプリが使う5期分のリスト [{項目: 値}, ...] へ変換する。"""
+    fin = [{}, {}, {}, {}, {}]
+    for field, periods in values.items():
+        for idx, num in periods.items():
+            if 0 <= idx < 5:
+                fin[idx][field] = num
+    return fin
+
+
 def build_company(code, reports):
     """reports は期末日の古い順。最新を基準に5期分を組み立てる。"""
     reports = [r for r in reports if r["periodEnd"]]
     if not reports:
         return None
     latest = reports[-1]
-    fin = parse_csv_zip(download(latest["docID"]))
+    fin = to_fin_list(parse_csv_zip(download(latest["docID"])))
     # 営業利益の古い期を、2年前・4年前の報告書から補う
     # fin添字: 0=5期前 1=4期前 2=3期前 3=2期前 4=直近
     # 2年前の報告書: 当期=2、5期前側は前期=1。4年前: 当期=0
@@ -141,7 +152,7 @@ def build_company(code, reports):
         if not rep:
             continue
         try:
-            older = parse_csv_zip(download(rep["docID"]))
+            older = to_fin_list(parse_csv_zip(download(rep["docID"])))
         except Exception as e:
             print(f"{code}: older report failed {e}")
             continue
